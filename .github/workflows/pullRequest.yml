@@ -5,11 +5,19 @@ on:
     branches: [main, develop]
   push:
     branches: [main, develop]
-  workflow_dispatch: # lets you run it by hand from the Actions tab
+  # Run by hand from the Actions tab ("Run workflow"), choosing which tests to run.
+  # This is the only way the UI and launch tests run; PRs and pushes run unit tests only.
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Which tests to run"
+        type: choice
+        options: [unit, ui, all]
+        default: unit
 
 # Cancel an older run on the same branch/PR when a new commit is pushed.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,6 +28,9 @@ jobs:
     timeout-minutes: 30
     env:
       FASTLANE_SKIP_UPDATE_CHECK: "1"
+      SIMULATOR: iPhone 17 # keep in sync with devices(...) in fastlane/Scanfile
+      # unit on PRs and pushes; the chosen suite on a manual run.
+      SUITE: ${{ inputs.suite || 'unit' }}
 
     steps:
       - name: Check out code
@@ -54,14 +65,53 @@ jobs:
           fi
           echo "Xcode $ACTUAL is OK (needs $REQUIRED+)."
 
-      - name: Run tests with fastlane
-        run: bundle exec fastlane ios tests
+      # Boot the simulator before the tests, so its (slow, first-time) start shows up as its own step.
+      # Picks the iPhone 17 on the newest installed iOS runtime, the same one fastlane chooses.
+      - name: Boot simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r --arg name "$SIMULATOR" '
+            .devices | to_entries
+            | map(select(.key | test("SimRuntime\\.iOS-")))
+            | sort_by(.key | capture("iOS-(?<v>.+)$").v | split("-") | map(tonumber))
+            | map(.value[] | select(.name == $name)) | last | .udid // empty')
+          if [ -z "$UDID" ]; then
+            echo "::error::No available '$SIMULATOR' simulator on this runner."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Booting $SIMULATOR ($UDID)"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Run ${{ env.SUITE }} tests with fastlane
+        run: |
+          case "$SUITE" in
+            unit) LANE=unit_tests ;;
+            ui)   LANE=ui_tests ;;
+            all)  LANE=tests ;;
+            *)    echo "::error::Unknown suite '$SUITE'"; exit 1 ;;
+          esac
+          bundle exec fastlane ios "$LANE"
+
+      # Screenshots are stored inside the .xcresult bundle. Export them as plain PNG files,
+      # named <TestClass>_<test>-<attachment name>.png, so they can be viewed without Xcode.
+      - name: Export screenshots
+        if: always() && hashFiles('fastlane/test_output/CIDemo.xcresult/Info.plist') != ''
+        run: |
+          OUT=fastlane/test_output/screenshots
+          xcrun xcresulttool export attachments \
+            --path fastlane/test_output/CIDemo.xcresult --output-path "$OUT"
+          jq -r '.[] | (.testIdentifier | gsub("[()]"; "") | gsub("/"; "_")) as $test
+                 | .attachments[] | [.exportedFileName, "\($test)-\(.suggestedHumanReadableName)"] | @tsv' \
+            "$OUT/manifest.json" | while IFS=$'\t' read -r file name; do
+              mv "$OUT/$file" "$OUT/$name"
+            done
+          ls "$OUT"
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ env.SUITE }}
           path: fastlane/test_output
           if-no-files-found: ignore
           retention-days: 7 # default is 90 days

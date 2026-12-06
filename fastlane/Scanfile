@@ -4,7 +4,15 @@ devices(["iPhone 17"])
 derived_data_path("DerivedData")
 clean(true)
 
-# html = human-readable report, junit = machine-readable (CI annotations / artifacts)
-output_types("html,junit")
+# junit = machine-readable summary. (fastlane only writes the html report with xcpretty, which we don't use.)
+# Screenshots and full details are in the .xcresult bundle (result_bundle).
+output_types("junit")
 output_directory("fastlane/test_output")
 result_bundle(true)
+
+# Parallel testing not required for this small example. Should be ideally set in .xctestplan.
+parallel_testing(false)
+
+# xcpretty can't read the test lines newer Xcode prints (e.g. "Test case '...' passed on 'Clone 1 of iPhone 17'"),
+# so it hides every test. xcbeautify understands them. Install locally with: brew install xcbeautify
+xcodebuild_formatter("xcbeautify")
