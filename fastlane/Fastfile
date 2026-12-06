@@ -1,0 +1,19 @@
+default_platform(:ios)
+
+# Shared settings (project, scheme, device, output) live in fastlane/Scanfile.
+platform :ios do
+  desc "Run only the unit tests (CIDemoTests). Used on every pull request."
+  lane :unit_tests do
+    scan(only_testing: ["CIDemoTests"])
+  end
+
+  desc "Run only the UI and launch tests (CIDemoUITests). Run by hand from the Actions tab."
+  lane :ui_tests do
+    scan(only_testing: ["CIDemoUITests"])
+  end
+
+  desc "Run all tests: unit + UI + launch"
+  lane :tests do
+    scan
+  end
+end

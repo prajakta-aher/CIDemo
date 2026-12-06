@@ -1,29 +1,31 @@
+import SwiftUI
+import UIKit
 import XCTest
 @testable import CIDemo
 
+/// Unit tests for `ContentView`. They run inside the app process, without driving the UI.
+@MainActor
 final class CIDemoTests: XCTestCase {
 
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
+    // MARK: - Content
+
+    func testGreetingText() {
+        XCTAssertEqual(ContentView.Content.greeting, "Hello, world!")
     }
 
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+    func testIconIsAValidSFSymbol() {
+        XCTAssertEqual(ContentView.Content.iconName, "globe")
+        XCTAssertNotNil(
+            UIImage(systemName: ContentView.Content.iconName),
+            "'\(ContentView.Content.iconName)' is not an SF Symbol available on this iOS version"
+        )
     }
 
-    func testExample() throws {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // Any test you write for XCTest can be annotated as throws and async.
-        // Mark your test throws to produce an unexpected failure when your test encounters an uncaught error.
-        // Mark your test async to allow awaiting for asynchronous code to complete. Check the results with assertions afterwards.
-    }
+    // MARK: - Accessibility identifiers
 
-    func testPerformanceExample() throws {
-        // This is an example of a performance test case.
-        self.measure {
-            // Put the code you want to measure the time of here.
-        }
+    func testAccessibilityIdentifiersAreSetAndUnique() {
+        let ids = [ContentView.AccessibilityID.greeting, ContentView.AccessibilityID.icon]
+        XCTAssertFalse(ids.contains(where: \.isEmpty), "Accessibility identifiers must not be empty")
+        XCTAssertEqual(Set(ids).count, ids.count, "Accessibility identifiers must be unique")
     }
-
 }
