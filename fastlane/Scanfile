@@ -1,0 +1,10 @@
+project("CIDemo.xcodeproj")
+scheme("CIDemo")
+devices(["iPhone 17"])
+derived_data_path("DerivedData")
+clean(true)
+
+# html = human-readable report, junit = machine-readable (CI annotations / artifacts)
+output_types("html,junit")
+output_directory("fastlane/test_output")
+result_bundle(true)

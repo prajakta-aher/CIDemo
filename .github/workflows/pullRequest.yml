@@ -1,0 +1,67 @@
+name: Pull Request CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+# Cancel an older run on the same branch/PR when a new commit is pushed.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build & test (iOS Simulator)
+    # The project targets iOS 26.1, so it needs an Xcode 26.1+ image. The exact Xcode comes from .xcode-version.
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby and install gems (cached)
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      # Use the Xcode version pinned in .xcode-version (like .ruby-version for Ruby).
+      # Runner images install each Xcode at /Applications/Xcode_<version>.app.
+      - name: Select Xcode
+        run: |
+          VERSION=$(tr -d '[:space:]' < .xcode-version)
+          XCODE="/Applications/Xcode_${VERSION}.app"
+          if [ ! -d "$XCODE" ]; then
+            echo "::error::Xcode $VERSION (from .xcode-version) is not installed on this runner. Installed:"
+            ls -d /Applications/Xcode_*.app
+            exit 1
+          fi
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+
+          # The app's deployment target is iOS 26.1, which needs Xcode 26.1 or newer.
+          REQUIRED="26.1"
+          ACTUAL=$(xcodebuild -version | awk 'NR==1 {print $2}')
+          if [ "$(printf '%s\n' "$REQUIRED" "$ACTUAL" | sort -V | head -n 1)" != "$REQUIRED" ]; then
+            echo "::error::Xcode $ACTUAL is too old. This project needs Xcode $REQUIRED or newer."
+            exit 1
+          fi
+          echo "Xcode $ACTUAL is OK (needs $REQUIRED+)."
+
+      - name: Run tests with fastlane
+        run: bundle exec fastlane ios tests
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: fastlane/test_output
+          if-no-files-found: ignore
+          retention-days: 7 # default is 90 days

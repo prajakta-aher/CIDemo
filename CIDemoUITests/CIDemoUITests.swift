@@ -1,34 +1,53 @@
 import XCTest
 
+/// UI tests: launch the real app in the simulator and interact with it like a user would.
+/// UI tests run in a separate process, so they can't `@testable import CIDemo`;
+/// the identifiers below must match `ContentView.AccessibilityID`.
 final class CIDemoUITests: XCTestCase {
 
+    private enum ID {
+        static let greeting = "contentView.greeting"
+        static let icon = "contentView.icon"
+    }
+
+    private var app: XCUIApplication!
+
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
+        // Stop at the first failure: later steps depend on earlier ones.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
+        XCUIDevice.shared.orientation = .portrait
     }
 
     override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+        XCUIDevice.shared.orientation = .portrait
+        app = nil
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
-        let app = XCUIApplication()
+    private func launchApp() {
+        app = XCUIApplication()
         app.launch()
-
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
     }
 
+    // MARK: - Content
+
     @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
-        }
+    func testGreetingIsShown() {
+        launchApp()
+        let greeting = app.staticTexts[ID.greeting]
+        XCTAssertTrue(greeting.waitForExistence(timeout: 10))
+        XCTAssertEqual(greeting.label, "Hello, world!")
+    }
+
+    // MARK: - Screenshot (kept in the .xcresult for reviewing CI runs)
+
+    @MainActor
+    func testLaunchScreenshot() {
+        launchApp()
+        XCTAssertTrue(app.staticTexts[ID.greeting].waitForExistence(timeout: 10))
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Launch Screen"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }
