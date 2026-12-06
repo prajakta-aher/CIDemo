@@ -79,11 +79,11 @@ jobs:
             xcrun simctl list devices available
             exit 1
           fi
-          echo "Booting $SIMULATOR ($UDID)"
-          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
 
-      - name: Run ${{ env.SUITE }} tests with fastlane
+      - name: Run tests with fastlane
         run: |
+          echo "Test suite: $SUITE"
           case "$SUITE" in
             unit) LANE=unit_tests ;;
             ui)   LANE=ui_tests ;;
